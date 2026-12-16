@@ -182,3 +182,22 @@ pf() {
 vimf() {
   vim -O $(sed 's,:.*$,,' | sort -u)
 }
+
+agyc() {
+  local selection conv_id
+
+  # 1. Run the command and pipe to fzf
+  # --header-lines=1 keeps the top row pinned as a non-selectable header
+  # --reverse puts the prompt at the top right under the header (looks cleaner for tables)
+  selection=$(agy conversations list --sort age --limit 0 | fzf --header-lines=1 --reverse)
+
+  # 2. Exit cleanly if you pressed Esc or Ctrl+C
+  [[ -z "$selection" ]] && return 0
+
+  # 3. Extract the first column (the conversation ID)
+  conv_id=$(awk '{print $1}' <<< "$selection")
+
+  # 4. Launch agy with the selected conversation
+  # (Adjust the subcommand/flag if agy uses something like `agy resume` or `agy -c`)
+  agy --dangerously-skip-permissions --conversation="$conv_id"
+}
