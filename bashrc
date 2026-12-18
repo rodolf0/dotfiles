@@ -109,6 +109,3 @@ for s in ~/Source/dotfiles/*.lib.sh; do [ -f "$s" ] && source "$s"; done
 
 # wezterm shell integration
 [ -f /etc/profile.d/wezterm.sh ] && source /etc/profile.d/wezterm.sh || true
-
-# opencode
-export PATH=/home/rudolph/.opencode/bin:$PATH
