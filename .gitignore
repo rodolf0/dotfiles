@@ -1,5 +1,3 @@
-vim/.netrwhist
-vim/bundle/
-vim/shada/
-vim/spell/
-.pyre
+.mypy_cache/
+.pyre/
+__pycache__/

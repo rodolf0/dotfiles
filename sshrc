@@ -1,59 +1,49 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Drop into '$dstrcdir' whatever you want transported to the remote server,
-# once there, use the 'sshrc' script to customize startup.
-# WARNING: bash cmdline length can only be so big, data has to fit there.
+dotdir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+
 packenv() {
-  local TMPRCDIR="$1"
-  local dstrcdir="/tmp/$TMPRCDIR"
-  mkdir -p "$dstrcdir"
-  # setup bash remote environment
-  cat ~/Source/dotfiles/bashrc |
-    sed "s!~/Source/dotfiles/!${dstrcdir}/!" > "$dstrcdir/bashrc"
-  cp ~/Source/dotfiles/inputrc "$dstrcdir/inputrc"
-  cat ~/Source/dotfiles/tmux.conf |
-    sed "s!default-command ''!default-command 'bash --rcfile $dstrcdir/sshrc'!" \
-    > "$dstrcdir/tmux.conf"
-  cp ~/Source/dotfiles/*.lib.sh "$dstrcdir/" &>/dev/null
-  # setup gdb
-  cat ~/Source/dotfiles/gdbinit |
-    sed "s!~/Source/dotfiles/!${dstrcdir}/!" > "$dstrcdir/gdbinit"
-  cp ~/Source/dotfiles/stl-views.gdb "$dstrcdir/stl-views.gdb"
-  # adjust vim files for remote environemnt
-  mkdir -p "$dstrcdir/vimfiles"
-  cat ~/Source/dotfiles/init.vim |
-    sed -e "s!~/Source/dotfiles/!${dstrcdir}/!" \
-        -e "s!~/.vimfiles!${dstrcdir}/vimfiles!" \
-    > "$dstrcdir/vimrc"
-  # copy some binaries
-  mkdir -p "$dstrcdir/bin"
-  cp ~/Source/dotfiles/csv2d \
-     ~/Source/dotfiles/d2fw \
-     ~/Source/dotfiles/l2f \
-     ~/Source/dotfiles/crush \
-  "$dstrcdir/bin/"
-  # remote startup script
-  cat > "$dstrcdir/sshrc" <<-EOF
-		HOSTPROMPT=1 source '$dstrcdir/bashrc'
-		export PATH="$dstrcdir/bin:\$PATH"
-		bind -f '$dstrcdir/inputrc'
-		alias vim='vim -u $dstrcdir/vimrc'
-		alias gdb='gdb -x $dstrcdir/gdbinit'
-		alias bp='nc $(hostname) ${PIPEPORT:-27284}'
-		tux() { tmux -2u -f "$dstrcdir/tmux.conf" new-session -AD -s "\$(hostname)"; }
-		# only cleanup if not inside tmux
-		trap "[ \$TMUX ] || rm -rf '/tmp/$TMPRCDIR'; exit" 0
+  local tmprcdir="$1"
+  (
+    local stage
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+
+    local rcdir="$stage/$tmprcdir"
+    mkdir -p "$rcdir/bin"
+
+    cp "$dotdir/bashrc" "$dotdir/inputrc" "$dotdir/tmux.conf" "$dotdir/gdbinit" "$dotdir"/*.lib.sh "$rcdir/"
+    cp "$dotdir/crush" "$dotdir/l2f" "$rcdir/bin/"
+
+    # Inherit remote env in new tmux windows/panes
+    printf '\nset -g default-command "bash --rcfile '\''/tmp/%s/sshrc'\''"\n' "$tmprcdir" >> "$rcdir/tmux.conf"
+
+    cat > "$rcdir/sshrc" <<EOF
+source "/tmp/$tmprcdir/bashrc"
+export PATH="/tmp/$tmprcdir/bin:\$PATH"
+bind -f "/tmp/$tmprcdir/inputrc" 2>/dev/null || true
+alias gdb="gdb -x '/tmp/$tmprcdir/gdbinit'"
+tux() { tmux -2u -f "/tmp/$tmprcdir/tmux.conf" new-session -AD -s "\$(hostname -s)"; }
+trap '[ -n "\${TMUX:-}" ] || tmux list-sessions &>/dev/null || rm -rf "/tmp/$tmprcdir"' EXIT
 EOF
-  cd /tmp/ && tar cJf - "$TMPRCDIR" | base64 &&
-    rm -rf "$dstrcdir"
+
+    tar -C "$stage" -cJf - "$tmprcdir" | base64 -w0
+  )
 }
 
 sshrc() {
-  local TMPRCDIR="$(mktemp -ud "${USER}rc.XXXXXX")"
-  ssh -t "$@" "
-    echo '$(packenv "$TMPRCDIR")' | base64 -d | tar xJf - -C /tmp
-    exec bash --rcfile '/tmp/$TMPRCDIR/sshrc'"
+  if [ $# -eq 0 ]; then
+    echo "Usage: sshrc [ssh-options] <host>" >&2
+    exit 1
+  fi
+
+  local tmprcdir payload
+  tmprcdir="$(basename "$(mktemp -u "/tmp/${USER}rc.XXXXXX")")"
+  payload="$(packenv "$tmprcdir")"
+  ssh -t "$@" "echo '$payload' | base64 -d | tar -xJf - -C /tmp && exec bash --rcfile '/tmp/$tmprcdir/sshrc'"
 }
 
-sshrc "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  sshrc "$@"
+fi

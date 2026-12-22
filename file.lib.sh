@@ -1,35 +1,37 @@
-#!/usr/bin/env bash
-
 # Creates a self-extracting shell archive containing all contents of
-# a directory. When run it will extract to a temporary directory and
-# execute a file named main.sh
+# a directory. When run it extracts to a temp dir and executes entrypoint.
 function make_shar_ball {
-  local sourcedir="$(readlink -f "$1")"
-  local entrypoint="${2:-main.sh}"
-  local outscript="${3:-"$sourcedir.shar"}"
-
-  if [ $# -lt 1 ] || [ ! -d "$sourcedir" ]; then
-    echo "usage: make_shar_ball <source-dir> [entrypoint-script:main.sh]"
+  if [ $# -lt 1 ]; then
+    echo "usage: make_shar_ball <source-dir> [entrypoint-script:main.sh] [out-script]" >&2
     return 1
-  elif [ ! -x "$sourcedir"/$entrypoint ]; then
-    echo "make_shar_ball: entrypoint must be executable"
+  fi
+  local sourcedir entrypoint outscript
+  sourcedir="$(readlink -f "$1")"
+  entrypoint="${2:-main.sh}"
+  outscript="${3:-"$sourcedir.shar"}"
+
+  if [ ! -d "$sourcedir" ]; then
+    echo "usage: make_shar_ball <source-dir> [entrypoint-script:main.sh] [out-script]" >&2
+    return 1
+  elif [ ! -x "$sourcedir/$entrypoint" ]; then
+    echo "make_shar_ball: entrypoint must be executable" >&2
     return 1
   fi
 
-  local tmpdir=$(mktemp -u)
+  local tmpdir
+  tmpdir=$(mktemp -u)
 
-  cp -a "$sourcedir" $tmpdir &&
+  cp -a "$sourcedir" "$tmpdir" &&
   { cat <<EOF
 #!/bin/sh
 set -e
 exedir=\$(mktemp -d)
-tail -n +9 \$0 | tar zxf - -C \$exedir
-\$exedir/$entrypoint "\$@"; ret=\$?
-rm -rf \$exedir
-exit \$ret
+trap 'rm -rf "\$exedir"' EXIT
+tail -n +8 "\$0" | tar zxf - -C "\$exedir"
+"\$exedir/$entrypoint" "\$@"
 #===============================
 EOF
-    tar zcf - -C $tmpdir . && rm -rf $tmpdir; } \
+    tar zcf - -C "$tmpdir" . && rm -rf "$tmpdir"; } \
   > "$outscript" &&
   chmod +x "$outscript" &&
   echo "$outscript created" >&2
@@ -39,11 +41,16 @@ EOF
 # check how many days since the data last changed
 function file_data_age {
   if [ $# -lt 1 ]; then
-    echo "Usage: data_age <filename> (days since the data was last modified)"
+    echo "Usage: file_data_age <filename> (days since the data was last modified)" >&2
     return 1
   fi
+  local f
   for f in "$@"; do
-    echo $f:$(( ($(date +%s) - $(stat -c %Y "$f")) / 86400 ))
+    if [ ! -e "$f" ]; then
+      echo "file_data_age: $f: No such file or directory" >&2
+      continue
+    fi
+    echo "$f:$(( ($(date +%s) - $(stat -c %Y "$f")) / 86400 ))"
   done
 }
 

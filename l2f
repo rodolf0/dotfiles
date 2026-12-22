@@ -1,48 +1,50 @@
 #!/usr/bin/awk -f
 
-# rely on values initialized to 0 (fields, colwidth, data)
-function parseline(line) {
-  if (getline <= 0) return;
+function parseline(line,   col) {
+  if (getline <= 0) return 0;
   if (NF > fields) fields = NF;
 
-  for (c = 1; c <= NF; c++) {
-    if (length($c) > colwidth[line+1])
-      colwidth[line+1] = length($c);
-    data[line,c] = $c;
+  colwidth[line+1] = 0;
+  for (col = 1; col <= NF; col++) {
+    if (length($col) > colwidth[line+1])
+      colwidth[line+1] = length($col);
+    data[line,col] = $col;
   }
+  return 1;
 }
 
 BEGIN {
   # setup from environment
-  ##########################
-  if (ENVIRON["D"] != "")
-    FS=ENVIRON["D"]
+  if ("D" in ENVIRON && ENVIRON["D"] != "")
+    FS = ENVIRON["D"]
   else
-    FS=",";
+    FS = ",";
 
-  if (ENVIRON["S"] != "")
+  if ("S" in ENVIRON && ENVIRON["S"] != "")
     skip_lines = ENVIRON["S"]
   else
     skip_lines = 0
 
-  if (ENVIRON["L"] != "")
+  if ("L" in ENVIRON && ENVIRON["L"] != "")
     num_lines = ENVIRON["L"]
   else
     num_lines = 1
 
-  ###########################
-  parseline(0) # header
+  fields = 0;
+  if (!parseline(0)) exit 0; # header
   for (i = 0; i < skip_lines; i++)
     if (getline <= 0) break;
+  total_lines = 1;
   for (l = 1; l <= num_lines; l++) {
-    parseline(l)
+    if (!parseline(l)) break;
+    total_lines++;
   }
-  num_lines = l; # just in case there were fewer lines
 
   for (c = 1; c <= fields; c++) {
-    printf "%3i: ", c;
-    for (l = 0; l < num_lines; l++) {
-      printf "|%-*.*s", colwidth[l+1]+3, colwidth[l+1], data[l,c];
+    printf "%3d: ", c;
+    for (l = 0; l < total_lines; l++) {
+      val = ((l,c) in data) ? data[l,c] : "";
+      printf "|%-*.*s", colwidth[l+1]+3, colwidth[l+1], val;
     }
     printf "\n";
   }

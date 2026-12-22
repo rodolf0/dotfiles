@@ -5,8 +5,8 @@ gdbinit             : .gdbinit
 gitconfig           : .gitconfig
 init.lua            : .config/nvim/init.lua
 inputrc             : .inputrc
+l2f                 : bin/l2f
 npmrc               : .npmrc
-pythonrc            : .pythonrc
 sshrc               : bin/sshrc
 tmux.conf           : .tmux.conf
 wezterm.lua         : .config/wezterm/wezterm.lua
