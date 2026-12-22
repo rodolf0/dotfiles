@@ -124,7 +124,17 @@ vimf() {
 # resume an agy conversation via fzf
 agyc() {
   local selection conv_id
-  selection=$(agy conversations list --sort age --limit 0 | fzf --header-lines=1 --reverse)
+  selection=$(
+    agy conversations list --sort age --limit 0 |
+      {
+        IFS= read -r _
+        IFS= read -r _
+        IFS= read -r header
+        printf '%s\n' "$header"
+        grep -v '(untitled)$' | tac
+      } |
+      fzf --header-lines=1 --reverse
+  )
   [[ -z "$selection" ]] && return 0
   conv_id=$(awk '{print $1}' <<< "$selection")
   agy --dangerously-skip-permissions --conversation="$conv_id"
